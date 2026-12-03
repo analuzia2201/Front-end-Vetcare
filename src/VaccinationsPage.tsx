@@ -5,12 +5,13 @@ import './index.css';
 
 interface Vaccination {
   id?: string;
+  petId?: string;
   vaccineName: string;
   batch?: string;
   appliedAt?: string;
   nextDoseAt?: string;
   notes?: string;
-  pet?: { name?: string; species?: string };
+  pet?: { id?: string; name?: string; species?: string };
 }
 
 interface VaccinationsPageProps {
@@ -76,6 +77,13 @@ export default function VaccinationsPage({ onNavigate }: VaccinationsPageProps) 
     loadVaccinations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  const resolvePetName = (v: Vaccination) => {
+    if (v.pet?.name) return v.pet.name;
+    const pid = v.pet?.id || v.petId;
+    const found = pets.find((x) => String(x.id) === String(pid));
+    return found?.name || '—';
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -146,8 +154,9 @@ export default function VaccinationsPage({ onNavigate }: VaccinationsPageProps) 
 
   const filtered = vaccinations.filter((v) => {
     const term = searchTerm.toLowerCase();
+    const petName = resolvePetName(v);
     return (
-      (v.pet?.name || '').toLowerCase().includes(term) ||
+      petName.toLowerCase().includes(term) ||
       v.vaccineName.toLowerCase().includes(term) ||
       (v.batch || '').toLowerCase().includes(term)
     );
@@ -237,7 +246,7 @@ export default function VaccinationsPage({ onNavigate }: VaccinationsPageProps) 
                   <tbody className="divide-y divide-gray-100 text-xs text-gray-700">
                     {filtered.map((v) => (
                       <tr key={v.id} className="hover:bg-gray-50/60 transition-colors">
-                        <td className="py-4 px-6 font-bold text-gray-800">{v.pet?.name || '—'}</td>
+                        <td className="py-4 px-6 font-bold text-gray-800">{resolvePetName(v)}</td>
                         <td className="py-4 px-6">
                           <span className="bg-[#E8F5F1] text-[#0E5C47] font-semibold px-2.5 py-1 rounded-lg text-xs">{v.vaccineName}</span>
                         </td>

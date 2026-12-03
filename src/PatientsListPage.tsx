@@ -9,6 +9,7 @@ interface Pet {
   species: string;
   breed?: string;
   sex?: string;
+  birthDate?: string;
 }
 
 interface Guardian {
@@ -25,6 +26,18 @@ interface PatientsListPageProps {
   onNavigate: (page: string) => void;
 }
 
+const normalizeSex = (rawSex?: string): 'Macho' | 'Fêmea' => {
+  const s = String(rawSex || '').trim().toUpperCase();
+  if (s === 'MALE' || s === 'MACHO' || s === 'M') return 'Macho';
+  return 'Fêmea';
+};
+
+const toApiSex = (sex?: string): 'MALE' | 'FEMALE' => {
+  const s = String(sex || '').trim().toUpperCase();
+  if (s === 'MALE' || s === 'MACHO' || s === 'M') return 'MALE';
+  return 'FEMALE';
+};
+
 export default function PatientsListPage({ onNavigate }: PatientsListPageProps) {
   const [guardians, setGuardians] = useState<Guardian[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
@@ -34,6 +47,7 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
 
   useEffect(() => {
     fetchData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const fetchData = async () => {
@@ -51,38 +65,49 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
       // 1. Busca os tutores (Guardians)
       const resGuardians = await fetch(`${API_BASE_URL}/guardians`, { headers });
 
-      if (resGuardians.status === 401 || resGuardians.status === 403) {
+      if (resGuardians.status === 401) {
         localStorage.removeItem('token');
         onNavigate('login');
         return;
       }
 
+      if (resGuardians.status === 403) {
+        alert('Sem permissão para visualizar tutores e pacientes.');
+        return;
+      }
+
       if (resGuardians.ok) {
         const guardiansData = await resGuardians.json();
-        const rawGuardians = Array.isArray(guardiansData) 
-          ? guardiansData 
-          : guardiansData.guardians || guardiansData.data || guardiansData.items || [];
+        const rawGuardians = Array.isArray(guardiansData)
+          ? guardiansData
+          : guardiansData?.guardians || guardiansData?.data || guardiansData?.items || [];
 
-        // 2. Busca os pets de cada tutor na rota correta: /guardians/{guardianId}/pets
+        // 2. Busca os pets de cada tutor na rota /guardians/{guardianId}/pets
         const formattedList: Guardian[] = await Promise.all(
           rawGuardians.map(async (item: any, idx: number) => {
             const guardianId = String(item.id || idx + 1);
 
-            // Pets embutidos na resposta do tutor (se existirem)
-            const embeddedPets = item.pets || item.pet ? (Array.isArray(item.pets) ? item.pets : [item.pet]) : [];
+            const embeddedPets = Array.isArray(item.pets)
+              ? item.pets
+              : item.pet
+                ? [item.pet]
+                : [];
 
             let rawPets = embeddedPets;
             if (rawPets.length === 0) {
               try {
                 const resPets = await fetch(
                   `${API_BASE_URL}/guardians/${guardianId}/pets?page=1&limit=50&search=`,
-                  { headers }
+                  { headers },
                 );
-                if (resPets.ok) {
+                if (resPets.status === 401) {
+                  localStorage.removeItem('token');
+                  onNavigate('login');
+                } else if (resPets.ok) {
                   const petsData = await resPets.json();
                   rawPets = Array.isArray(petsData)
                     ? petsData
-                    : petsData.pets || petsData.data || petsData.items || [];
+                    : petsData?.data || petsData?.pets || petsData?.items || [];
                 }
               } catch {
                 /* segue sem pets */
@@ -90,40 +115,40 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
             }
 
             const petsFormatted: Pet[] = rawPets.map((p: any, pIdx: number) => ({
-            id: p.id || `pet-${pIdx}`,
-            name: p.name || p.nome || 'Pet sem nome',
-            species: p.species || p.especie || 'Canina',
-            breed: p.breed || p.raca || 'Sem raça definida',
-            sex: (() => {
-              const rawSex = p.sex || p.gender || p.sexo || 'Fêmea';
-              if (String(rawSex).toUpperCase() === 'MALE' || String(rawSex).toUpperCase() === 'MACHO') return 'Macho';
-              return 'Fêmea';
-            })(),
-          }));
+              id: p.id ? String(p.id) : `pet-${pIdx}`,
+              name: p.name || p.nome || 'Pet sem nome',
+              species: p.species || p.especie || 'Canina',
+              breed: p.breed || p.raca || 'Sem raça definida',
+              sex: normalizeSex(p.sex || p.gender || p.sexo),
+              birthDate: p.birthDate || '',
+            }));
 
-          // Persistência local: inativações e edições feitas no front (caso o backend não reflita imediatamente)
-          let inactiveIds: string[] = [];
-          let editedMap: Record<string, any> = {};
-          try {
-            inactiveIds = JSON.parse(localStorage.getItem('inactive_guardians') || '[]');
-            editedMap = JSON.parse(localStorage.getItem('edited_guardians') || '{}');
-          } catch {
-            /* localStorage indisponível */
-          }
-          const localEdit = editedMap[guardianId];
-          const isInactive = inactiveIds.includes(guardianId) || item.active === false || String(item.status).toUpperCase() === 'INACTIVE';
+            // Persistência local: inativações e edições feitas no front
+            let inactiveIds: string[] = [];
+            let editedMap: Record<string, any> = {};
+            try {
+              inactiveIds = JSON.parse(localStorage.getItem('inactive_guardians') || '[]');
+              editedMap = JSON.parse(localStorage.getItem('edited_guardians') || '{}');
+            } catch {
+              /* localStorage indisponível */
+            }
+            const localEdit = editedMap[guardianId];
+            const isInactive =
+              inactiveIds.includes(guardianId) ||
+              item.active === false ||
+              String(item.status).toUpperCase() === 'INACTIVE';
 
-          return {
-            id: guardianId,
-            name: localEdit?.name || item.name || item.nome || 'Sem Nome',
-            cpf: localEdit?.cpf || item.cpf || 'Não informado',
-            phone: localEdit?.phone || item.phone || item.telefone || 'Não informado',
-            email: localEdit?.email || item.email || 'Não informado',
-            pets: petsFormatted,
-            active: !isInactive,
-          };
-        })
-      );
+            return {
+              id: guardianId,
+              name: localEdit?.name || item.name || item.nome || 'Sem Nome',
+              cpf: localEdit?.cpf || item.cpf || 'Não informado',
+              phone: localEdit?.phone || item.phone || item.telefone || 'Não informado',
+              email: localEdit?.email || item.email || 'Não informado',
+              pets: petsFormatted,
+              active: !isInactive,
+            };
+          }),
+        );
 
         setGuardians(formattedList);
       }
@@ -140,7 +165,6 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
     const newStatus = !guardianToToggle.active;
     const targetId = guardianToToggle.id;
 
-    // Atualiza o localStorage para garantir que a inativação persista ao recarregar a página
     try {
       const inactiveIds: string[] = JSON.parse(localStorage.getItem('inactive_guardians') || '[]');
       if (!newStatus) {
@@ -154,11 +178,8 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
       console.warn('Não foi possível salvar status no localStorage', e);
     }
 
-    // O backend ainda não aceita campo de status (UpdateGuardianDto: name, cpf, email, phone).
-    // A inativação persiste localmente neste navegador até o backend suportar o campo.
-
     setGuardians((prev) =>
-      prev.map((g) => (g.id === targetId ? { ...g, active: newStatus } : g))
+      prev.map((g) => (g.id === targetId ? { ...g, active: newStatus } : g)),
     );
     alert(newStatus ? 'Cadastro reativado com sucesso!' : 'Cadastro inativado com sucesso!');
     setGuardianToToggle(null);
@@ -184,10 +205,15 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
         }),
       });
 
-      if (res.status === 401 || res.status === 403) {
+      if (res.status === 401) {
         localStorage.removeItem('token');
         alert('Sessão expirada. Faça login novamente para salvar as alterações.');
         onNavigate('login');
+        return;
+      }
+
+      if (res.status === 403) {
+        alert('Sem permissão para editar este cadastro.');
         return;
       }
 
@@ -204,7 +230,39 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
         return;
       }
 
-      // Salva uma cópia local dos dados editados para o caso do backend demorar a refletir
+      // Envia novos pets adicionados no modal (aqueles sem id real vindo do banco)
+      const newPets = (editingGuardian.pets || []).filter(
+        (p) => p.name.trim() && (!p.id || String(p.id).startsWith('pet-')),
+      );
+
+      for (const pet of newPets) {
+        const petRes = await fetch(`${API_BASE_URL}/guardians/${editingGuardian.id}/pets`, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            name: pet.name.trim(),
+            species: pet.species.trim() || 'Canina',
+            breed: pet.breed?.trim() || undefined,
+            sex: toApiSex(pet.sex),
+            ...(pet.birthDate ? { birthDate: pet.birthDate } : {}),
+          }),
+        });
+
+        if (!petRes.ok) {
+          let petDetail = '';
+          try {
+            const errPet = await petRes.json();
+            const msg = Array.isArray(errPet?.message) ? errPet.message.join(', ') : errPet?.message;
+            if (msg) petDetail = `: ${msg}`;
+          } catch {
+            /* resposta sem JSON */
+          }
+          alert(`Tutor atualizado, mas houve erro ao salvar o pet "${pet.name}"${petDetail}.`);
+          await fetchData();
+          return;
+        }
+      }
+
       try {
         const editedMap: Record<string, any> = JSON.parse(localStorage.getItem('edited_guardians') || '{}');
         editedMap[editingGuardian.id] = {
@@ -218,9 +276,6 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
         /* sem localStorage */
       }
 
-      setGuardians((prev) =>
-        prev.map((g) => (g.id === editingGuardian.id ? editingGuardian : g))
-      );
       alert('Dados atualizados com sucesso!');
       setEditingGuardian(null);
       await fetchData();
@@ -236,7 +291,7 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
       ...editingGuardian,
       pets: [
         ...(editingGuardian.pets || []),
-        { name: '', species: 'Canina', breed: '', sex: 'Fêmea' },
+        { name: '', species: 'Canina', breed: '', sex: 'Fêmea', birthDate: '' },
       ],
     });
   };
@@ -260,7 +315,7 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
     (g) =>
       g.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
       g.cpf.includes(searchTerm) ||
-      (g.pets && g.pets.some((p) => p.name.toLowerCase().includes(searchTerm.toLowerCase())))
+      (g.pets && g.pets.some((p) => p.name.toLowerCase().includes(searchTerm.toLowerCase()))),
   );
 
   return (
@@ -357,7 +412,7 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
                             {guardian.pets && guardian.pets.length > 0 ? (
                               guardian.pets.map((p, idx) => (
                                 <span
-                                  key={idx}
+                                  key={p.id || idx}
                                   className="bg-[#E8F5F1] text-[#0E5C47] font-semibold px-2.5 py-1 rounded-lg text-xs"
                                 >
                                   {p.name} ({p.sex})
@@ -372,7 +427,7 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
                           {guardian.pets && guardian.pets.length > 0 ? (
                             <div className="space-y-1">
                               {guardian.pets.map((p, idx) => (
-                                <div key={idx} className="text-xs">
+                                <div key={p.id || idx} className="text-xs">
                                   <span className="font-semibold text-gray-800">{p.species}</span>
                                   {p.breed && <span className="text-gray-400"> · {p.breed}</span>}
                                 </div>
@@ -416,13 +471,11 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
                             title={guardian.active !== false ? 'Inativar cadastro' : 'Reativar cadastro'}
                           >
                             {guardian.active !== false ? (
-                              // Ícone de inativar (bloqueio / slash)
                               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <circle cx="12" cy="12" r="10" />
                                 <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
                               </svg>
                             ) : (
-                              // Ícone de reativar (check / ativar)
                               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                                 <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
                                 <polyline points="22 4 12 14.01 9 11.01" />
@@ -521,67 +574,68 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
                 </button>
               </div>
 
-              {editingGuardian.pets && editingGuardian.pets.map((pet, idx) => (
-                <div
-                  key={idx}
-                  className="bg-gray-50 p-3 rounded-2xl border border-gray-200 relative space-y-2"
-                >
-                  <div className="flex justify-between items-center">
-                    <span className="text-[0.7rem] font-bold text-gray-500">Pet {idx + 1}</span>
-                    {editingGuardian.pets && editingGuardian.pets.length > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => handleRemovePetFromEditingGuardian(idx)}
-                        className="text-red-500 hover:text-red-700 text-xs font-bold cursor-pointer"
-                      >
-                        Remover
-                      </button>
-                    )}
+              {editingGuardian.pets &&
+                editingGuardian.pets.map((pet, idx) => (
+                  <div
+                    key={pet.id || idx}
+                    className="bg-gray-50 p-3 rounded-2xl border border-gray-200 relative space-y-2"
+                  >
+                    <div className="flex justify-between items-center">
+                      <span className="text-[0.7rem] font-bold text-gray-500">Pet {idx + 1}</span>
+                      {editingGuardian.pets && editingGuardian.pets.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => handleRemovePetFromEditingGuardian(idx)}
+                          className="text-red-500 hover:text-red-700 text-xs font-bold cursor-pointer"
+                        >
+                          Remover
+                        </button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      <div>
+                        <label className="block text-[0.65rem] text-gray-500 mb-1">Nome do Pet</label>
+                        <input
+                          type="text"
+                          value={pet.name}
+                          onChange={(e) => handlePetChange(idx, 'name', e.target.value)}
+                          className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[0.65rem] text-gray-500 mb-1">Espécie</label>
+                        <input
+                          type="text"
+                          value={pet.species}
+                          onChange={(e) => handlePetChange(idx, 'species', e.target.value)}
+                          className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
+                          required
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[0.65rem] text-gray-500 mb-1">Raça</label>
+                        <input
+                          type="text"
+                          value={pet.breed || ''}
+                          onChange={(e) => handlePetChange(idx, 'breed', e.target.value)}
+                          className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
+                        />
+                      </div>
+                      <div>
+                        <label className="block text-[0.65rem] text-gray-500 mb-1">Sexo</label>
+                        <select
+                          value={pet.sex || 'Fêmea'}
+                          onChange={(e) => handlePetChange(idx, 'sex', e.target.value)}
+                          className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
+                        >
+                          <option value="Fêmea">Fêmea</option>
+                          <option value="Macho">Macho</option>
+                        </select>
+                      </div>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <div>
-                      <label className="block text-[0.65rem] text-gray-500 mb-1">Nome do Pet</label>
-                      <input
-                        type="text"
-                        value={pet.name}
-                        onChange={(e) => handlePetChange(idx, 'name', e.target.value)}
-                        className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[0.65rem] text-gray-500 mb-1">Espécie</label>
-                      <input
-                        type="text"
-                        value={pet.species}
-                        onChange={(e) => handlePetChange(idx, 'species', e.target.value)}
-                        className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
-                        required
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[0.65rem] text-gray-500 mb-1">Raça</label>
-                      <input
-                        type="text"
-                        value={pet.breed || ''}
-                        onChange={(e) => handlePetChange(idx, 'breed', e.target.value)}
-                        className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-[0.65rem] text-gray-500 mb-1">Sexo</label>
-                      <select
-                        value={pet.sex || 'Fêmea'}
-                        onChange={(e) => handlePetChange(idx, 'sex', e.target.value)}
-                        className="w-full border border-gray-200 rounded-lg px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
-                      >
-                        <option value="Fêmea">Fêmea</option>
-                        <option value="Macho">Macho</option>
-                      </select>
-                    </div>
-                  </div>
-                </div>
-              ))}
+                ))}
             </div>
 
             <div className="flex gap-3 pt-3 border-t border-gray-100">
