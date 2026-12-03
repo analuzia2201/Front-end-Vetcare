@@ -1,3 +1,4 @@
+
 import { useState, useEffect } from 'react';
 import LoginPage from './LoginPage';
 import PatientsListPage from './PatientsListPage';
@@ -33,46 +34,59 @@ export default function App() {
     setCurrentPage(page);
   };
 
-  // Páginas do sistema
   if (currentPage === 'login') {
     return (
-      <LoginPage 
-        onNavigateToList={() => setCurrentPage('lista')} 
+      <LoginPage
+        onNavigateToList={() => setCurrentPage('lista')}
         onNavigate={handleNavigate}
       />
     );
   }
+
   if (currentPage === 'recover-password') {
     return <RecuperarSenha />;
   }
+
   if (currentPage === 'lista') {
     return <PatientsListPage onNavigate={handleNavigate} />;
   }
+
   if (currentPage === 'cadastro') {
     return <RegisterPage onNavigate={handleNavigate} />;
   }
+
   if (currentPage === 'cadastrarUsuario') {
     return <UserRegisterPage onNavigate={handleNavigate} />;
   }
+
   if (currentPage === 'agenda') {
     return <AppointmentsPage onNavigate={handleNavigate} />;
   }
+
   if (currentPage === 'prontuarios') {
     return <MedicalRecordsPage onNavigate={handleNavigate} />;
   }
+
   if (currentPage === 'receitas') {
     return <PrescriptionsPage onNavigate={handleNavigate} />;
   }
+
   if (currentPage === 'vacinas') {
     return <VaccinationsPage onNavigate={handleNavigate} />;
   }
+
   if (currentPage === 'financeiro') {
     return <PaymentsPage onNavigate={handleNavigate} />;
   }
+
   if (currentPage === 'veterinarios') {
     return <VeterinariansPage onNavigate={handleNavigate} />;
   }
 
-  // Para qualquer outra página pendente do menu lateral
-  return <UnderConstruction pageName={currentPage} onNavigate={handleNavigate} />;
+  return (
+    <UnderConstruction
+      pageName={currentPage}
+      onNavigate={handleNavigate}
+    />
+  );
 }

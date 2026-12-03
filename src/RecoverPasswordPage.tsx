@@ -1,3 +1,4 @@
+
 import { useState } from "react";
 import { API_BASE_URL } from "./api";
 import "./RecoverPasswordPage.css";
@@ -56,7 +57,6 @@ export default function RecuperarSenha() {
   return (
     <div className="recuperacao-container">
       <div className="recuperacao-card">
-
         <div className="icone-container">
           <span>🔒</span>
         </div>
@@ -87,16 +87,13 @@ export default function RecuperarSenha() {
           )}
 
           <button type="submit" disabled={carregando}>
-            {carregando
-              ? "Enviando..."
-              : "Recuperar senha"}
+            {carregando ? "Enviando..." : "Recuperar senha"}
           </button>
         </form>
 
         <a href="/login" className="voltar">
           ← Voltar para o login
         </a>
-
       </div>
     </div>
   );
