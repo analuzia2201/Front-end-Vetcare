@@ -23,6 +23,7 @@ export default function PrescriptionsPage({ onNavigate }: PrescriptionsPageProps
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Prescription | null>(null);
 
@@ -90,8 +91,9 @@ export default function PrescriptionsPage({ onNavigate }: PrescriptionsPageProps
       setFInstructions('');
       setFValidUntil('');
       await loadPrescriptions();
-      alert('Receita emitida com sucesso!');
+      setSuccessMessage('Receita emitida com sucesso!');
     } catch (err: any) {
+      setSuccessMessage('');
       alert(err?.message || 'Erro ao emitir receita.');
     } finally {
       setIsLoading(false);
@@ -223,6 +225,28 @@ export default function PrescriptionsPage({ onNavigate }: PrescriptionsPageProps
           </div>
         </main>
       </div>
+          
+          {successMessage && (
+            <div className="mb-5 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-green-800 shadow-sm">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-100">
+                <span className="text-xl">✓</span>
+              </div>
+
+              <div>
+                <p className="font-semibold">Registro realizado!</p>
+                <p className="text-sm">{successMessage}</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSuccessMessage('')}
+                className="ml-auto text-green-700 hover:text-green-900"
+                aria-label="Fechar notificação"
+              >
+                ✕
+              </button>
+            </div>
+          )}
 
       {/* MODAL NOVA RECEITA */}
       {isCreateOpen && (

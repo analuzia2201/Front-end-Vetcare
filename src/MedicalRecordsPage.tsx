@@ -23,6 +23,7 @@ export default function MedicalRecordsPage({ onNavigate }: MedicalRecordsPagePro
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] =useState('')
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editing, setEditing] = useState<MedicalRecord | null>(null);
 
@@ -96,8 +97,9 @@ export default function MedicalRecordsPage({ onNavigate }: MedicalRecordsPagePro
       setFObservations('');
       setFProcedures('');
       await loadRecords();
-      alert('Prontuário registrado com sucesso!');
+      setSuccessMessage('Prontuário registrado com sucesso!');
     } catch (err: any) {
+      setSuccessMessage('');
       alert(err?.message || 'Erro ao registrar prontuário.');
     } finally {
       setIsLoading(false);
@@ -230,7 +232,29 @@ export default function MedicalRecordsPage({ onNavigate }: MedicalRecordsPagePro
           </div>
         </main>
       </div>
+          
+          {successMessage && (
+            <div className="mb-5 flex items-center gap-3 rounded-xl border border-green-200 bg-green-50 p-4 text-green-800 shadow-sm">
+              <div className="flex h-9 w-9 items-center justify-center rounded-full bg-green-100">
+                <span className="text-xl">✓</span>
+              </div>
 
+              <div>
+                <p className="font-semibold">Registro realizado!</p>
+                <p className="text-sm">{successMessage}</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSuccessMessage('')}
+                className="ml-auto text-green-700 hover:text-green-900"
+                aria-label="Fechar notificação"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+          
       {/* MODAL NOVO PRONTUÁRIO */}
       {isCreateOpen && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
