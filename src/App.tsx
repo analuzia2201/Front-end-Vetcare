@@ -63,7 +63,7 @@ export default function App() {
   if (currentPage === 'receitas') {
     return <PrescriptionsPage onNavigate={handleNavigate} />;
   }
-  if (currentPage === 'exames') {
+  if (currentPage === 'vacinas') {
     return <VaccinationsPage onNavigate={handleNavigate} />;
   }
   if (currentPage === 'financeiro') {
