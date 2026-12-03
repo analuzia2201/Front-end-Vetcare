@@ -30,6 +30,7 @@ export default function VaccinationsPage({ onNavigate }: VaccinationsPageProps) 
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
+  const [successMessage, setSuccessMessage] = useState('');
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [editing, setEditing] = useState<Vaccination | null>(null);
 
@@ -108,7 +109,7 @@ export default function VaccinationsPage({ onNavigate }: VaccinationsPageProps) 
       setFNextDoseAt('');
       setFNotes('');
       await loadVaccinations();
-      alert('Vacina registrada com sucesso!');
+      setSuccessMessage('Vacina registrada com sucesso!');
     } catch (err: any) {
       alert(err?.message || 'Erro ao registrar vacina.');
     } finally {
@@ -163,7 +164,7 @@ export default function VaccinationsPage({ onNavigate }: VaccinationsPageProps) 
 
   return (
     <div className="flex h-screen bg-[#F4F6F5] font-sans text-gray-700 overflow-hidden">
-      <Sidebar activePage="exames" onNavigate={onNavigate} />
+      <Sidebar activePage="vacinas" onNavigate={onNavigate} />
 
       <div className="flex-1 flex flex-col overflow-y-auto">
         <header className="h-16 bg-white border-b border-gray-200 px-8 flex items-center justify-between shrink-0">
@@ -209,6 +210,19 @@ export default function VaccinationsPage({ onNavigate }: VaccinationsPageProps) 
           </div>
 
           {error && <div className="p-3 bg-red-50 text-red-600 rounded-xl text-xs">{error}</div>}
+          {successMessage && (
+            <div className="flex items-center gap-3 p-4 bg-green-50 border border-green-200 text-green-800 rounded-xl text-sm">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+              <path d="M5 12l4 4L19 6" />
+              </svg>
+
+              <span>{successMessage}</span>
+
+              <button type="button" onClick={() => setSuccessMessage('')} className="ml-auto font-bold">
+                ✕
+              </button>
+            </div>
+          )}
 
           <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
             {isLoading ? (
@@ -295,13 +309,13 @@ export default function VaccinationsPage({ onNavigate }: VaccinationsPageProps) 
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Aplicada em</label>
-                  <input type="date" value={fAppliedAt} onChange={(e) => setFAppliedAt(e.target.value)} className="w-full border border-gray-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0E5C47]" />
+                  <input type="date" value={fAppliedAt} onChange={(e) => setFAppliedAt(e.target.value)} required max={new Date().toISOString().split('T')[0]} className="w-full border border-gray-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0E5C47]"/>
                 </div>
               </div>
               <div className="grid grid-cols-2 gap-4">
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Próxima dose</label>
-                  <input type="date" value={fNextDoseAt} onChange={(e) => setFNextDoseAt(e.target.value)} className="w-full border border-gray-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0E5C47]" />
+                  <input type="date" value={fNextDoseAt} onChange={(e) => setFNextDoseAt(e.target.value)} required min={fAppliedAt || undefined} className="w-full border border-gray-200 rounded-xl px-3.5 py-2 text-xs focus:outline-none focus:border-[#0E5C47]"/>
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-gray-700 mb-1">Observações</label>

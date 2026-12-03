@@ -6,7 +6,7 @@
   | 'prontuarios'
   | 'receitas'
   | 'evolucao'
-  | 'exames'
+  | 'vacinas'
   | 'guia'
   | 'internacao'
   | 'cirurgias'
@@ -85,9 +85,16 @@ export default function Sidebar({ activePage, onNavigate }: SidebarProps) {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
                 Prescrições e Receituário
               </button>
-              <button type="button" onClick={() => onNavigate('exames')} className={navClass('exames')}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M8 15h8M8 11h8"/></svg>
-                Resultados de Exames
+              <button type="button" onClick={() => onNavigate('vacinas')} className={navClass('vacinas')}>
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <path d="m14 7 3 3" />
+                <path d="m5 16 5-5 3 3-5 5H5v-3Z" />
+                <path d="m16 5 3 3" />
+                <path d="m19 2 3 3" />
+                <path d="m2 22 3-3" />
+                <path d="m10 11 7-7" />
+              </svg>
+                Vacinas e Aplicações
               </button>
             </div>
           </div>
