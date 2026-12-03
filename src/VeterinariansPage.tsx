@@ -11,11 +11,27 @@ interface Veterinarian {
   specialty?: string;
   phone?: string;
   active?: boolean;
+  status?: string;
 }
 
 interface VeterinariansPageProps {
   onNavigate: (page: string) => void;
 }
+
+const syncLocalVetStatus = (targetId: string, isActive: boolean) => {
+  try {
+    const inactiveIds: string[] = JSON.parse(localStorage.getItem('inactive_vets') || '[]');
+    if (!isActive) {
+      if (!inactiveIds.includes(targetId)) inactiveIds.push(targetId);
+    } else {
+      const idx = inactiveIds.indexOf(targetId);
+      if (idx > -1) inactiveIds.splice(idx, 1);
+    }
+    localStorage.setItem('inactive_vets', JSON.stringify(inactiveIds));
+  } catch (e) {
+    console.warn('Erro ao salvar status no localStorage', e);
+  }
+};
 
 export default function VeterinariansPage({ onNavigate }: VeterinariansPageProps) {
   const [vets, setVets] = useState<Veterinarian[]>([]);
@@ -53,10 +69,13 @@ export default function VeterinariansPage({ onNavigate }: VeterinariansPageProps
         rawList.map((v) => {
           const vId = String(v.id || '');
           const localEdit = editedMap[vId];
-          const isInactive = inactiveIds.includes(vId) || (v as any).active === false || String((v as any).status).toUpperCase() === 'INACTIVE';
+          const merged = { ...v, ...(localEdit || {}) };
+          const hasExplicitActive = typeof merged.active === 'boolean';
+          const isInactive = hasExplicitActive
+            ? !merged.active
+            : inactiveIds.includes(vId) || String(merged.status || '').toUpperCase() === 'INACTIVE';
           return {
-            ...v,
-            ...(localEdit || {}),
+            ...merged,
             active: !isInactive,
           };
         }),
@@ -148,27 +167,35 @@ export default function VeterinariansPage({ onNavigate }: VeterinariansPageProps
     const targetId = String(itemToToggle.id);
     const newStatus = !itemToToggle.active;
 
+    setIsLoading(true);
     try {
-      const inactiveIds: string[] = JSON.parse(localStorage.getItem('inactive_vets') || '[]');
-      if (!newStatus) {
-        if (!inactiveIds.includes(targetId)) inactiveIds.push(targetId);
-      } else {
-        const idx = inactiveIds.indexOf(targetId);
-        if (idx > -1) inactiveIds.splice(idx, 1);
+      try {
+        await apiPatch(
+          `/veterinarians/${targetId}`,
+          { active: newStatus },
+          handleUnauthorized,
+        );
+      } catch (firstErr: any) {
+        if (firstErr?.status === 400) {
+          await apiPatch(
+            `/veterinarians/${targetId}`,
+            { status: newStatus ? 'ACTIVE' : 'INACTIVE' },
+            handleUnauthorized,
+          );
+        } else {
+          throw firstErr;
+        }
       }
-      localStorage.setItem('inactive_vets', JSON.stringify(inactiveIds));
-    } catch (e) {
-      console.warn('Erro ao salvar status no localStorage', e);
+
+      syncLocalVetStatus(targetId, newStatus);
+      setItemToToggle(null);
+      await loadVets();
+      alert(newStatus ? 'Veterinário reativado!' : 'Veterinário inativado!');
+    } catch (err: any) {
+      alert(err?.message || 'Erro ao atualizar status do veterinário.');
+    } finally {
+      setIsLoading(false);
     }
-
-    // O backend ainda não aceita campo de status (UpdateVeterinarianDto: crmv, specialty, phone).
-    // A inativação persiste localmente neste navegador até o backend suportar o campo.
-
-    setVets((prev) =>
-      prev.map((v) => (String(v.id) === targetId ? { ...v, active: newStatus } : v))
-    );
-    alert(newStatus ? 'Veterinário reativado!' : 'Veterinário inativado!');
-    setItemToToggle(null);
   };
 
   const filtered = vets.filter((v) => {
@@ -422,6 +449,7 @@ export default function VeterinariansPage({ onNavigate }: VeterinariansPageProps
               <button
                 type="button"
                 onClick={() => setItemToToggle(null)}
+                disabled={isLoading}
                 className="flex-1 py-2 border rounded-xl text-xs cursor-pointer"
               >
                 Cancelar
@@ -429,13 +457,14 @@ export default function VeterinariansPage({ onNavigate }: VeterinariansPageProps
               <button
                 type="button"
                 onClick={handleToggleStatus}
+                disabled={isLoading}
                 className={`flex-1 py-2 text-white rounded-xl text-xs font-bold cursor-pointer ${
                   itemToToggle.active !== false
                     ? 'bg-amber-600 hover:bg-amber-700'
                     : 'bg-green-600 hover:bg-green-700'
                 }`}
               >
-                {itemToToggle.active !== false ? 'Inativar' : 'Reativar'}
+                {isLoading ? 'Salvando...' : itemToToggle.active !== false ? 'Inativar' : 'Reativar'}
               </button>
             </div>
           </div>

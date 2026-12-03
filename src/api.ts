@@ -22,7 +22,22 @@ export class ApiError extends Error {
   }
 }
 
-/** Chama a API; em 401/403 limpa o token e devolve o usuário ao login. */
+async function extractErrorMessage(res: Response): Promise<string> {
+  let message = `Erro ${res.status}`;
+  try {
+    const err = await res.json();
+    if (Array.isArray(err?.message)) {
+      message = err.message.join(' | ');
+    } else if (typeof err?.message === 'string' && err.message.trim()) {
+      message = err.message;
+    }
+  } catch {
+    /* resposta sem corpo JSON */
+  }
+  return message;
+}
+
+/** Chama a API; em 401 limpa o token e devolve o usuário ao login; em 403 informa falta de permissão. */
 export async function apiRequest<T = any>(
   path: string,
   method: 'GET' | 'POST' | 'PATCH' | 'DELETE' = 'GET',
@@ -35,21 +50,20 @@ export async function apiRequest<T = any>(
     ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
   });
 
-  if ((res.status === 401 || res.status === 403) && onUnauthorized) {
+  if (res.status === 401) {
     localStorage.removeItem('token');
-    onUnauthorized();
-    throw new ApiError('Sessão expirada', res.status);
+    if (onUnauthorized) onUnauthorized();
+    throw new ApiError('Sessão expirada', 401);
   }
+
   if (!res.ok) {
-    let message = `Erro ${res.status}`;
-    try {
-      const err = await res.json();
-      message = err.message || (Array.isArray(err.message) ? err.message.join(' | ') : message);
-    } catch {
-      /* resposta sem corpo JSON */
-    }
-    throw new ApiError(message, res.status);
+    const message = await extractErrorMessage(res);
+    throw new ApiError(
+      res.status === 403 ? `Sem permissão: ${message}` : message,
+      res.status,
+    );
   }
+
   if (res.status === 204) return undefined as T;
   return res.json();
 }

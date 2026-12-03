@@ -8,7 +8,7 @@ interface MedicalRecord {
   diagnosis: string;
   observations?: string;
   procedures?: string;
-  pet?: { name?: string; species?: string };
+  pet?: { id?: string; name?: string; species?: string };
   appointment?: { id?: string; scheduledAt?: string; reason?: string };
   createdAt?: string;
 }
@@ -81,12 +81,17 @@ export default function MedicalRecordsPage({ onNavigate }: MedicalRecordsPagePro
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!fPetId || !fDiagnosis) return;
+    if (!fAppointmentId || !fDiagnosis) return;
     setIsLoading(true);
     try {
       await apiPost(
         `/appointments/${fAppointmentId}/medical-record`,
-        { diagnosis: fDiagnosis, observations: fObservations, procedures: fProcedures },
+        {
+          ...(fPetId ? { petId: fPetId } : {}),
+          diagnosis: fDiagnosis,
+          observations: fObservations,
+          procedures: fProcedures,
+        },
         handleUnauthorized,
       );
       setIsCreateOpen(false);
@@ -249,9 +254,11 @@ export default function MedicalRecordsPage({ onNavigate }: MedicalRecordsPagePro
                 <select
                   value={fAppointmentId}
                   onChange={(e) => {
-                    setFAppointmentId(e.target.value);
-                    const appt = appointments.find((a) => String(a.id) === e.target.value);
-                    if (appt?.pet?.id) setFPetId(String(appt.pet.id));
+                    const selectedId = e.target.value;
+                    setFAppointmentId(selectedId);
+                    const appt = appointments.find((a) => String(a.id) === selectedId);
+                    const resolvedPetId = appt?.pet?.id ?? appt?.petId;
+                    setFPetId(resolvedPetId ? String(resolvedPetId) : '');
                   }}
                   required
                   className="w-full border border-gray-200 rounded-xl px-3.5 py-2 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"

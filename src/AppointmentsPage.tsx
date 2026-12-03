@@ -10,7 +10,7 @@ interface Appointment {
   veterinarianId: string;
   reason?: string;
   status?: string;
-  pet?: { name?: string; species?: string };
+  pet?: { name?: string; species?: string; guardianId?: string };
   veterinarian?: { name?: string; crmv?: string; specialty?: string };
 }
 
@@ -62,6 +62,8 @@ const statusLabel = (status?: string) => {
 export default function AppointmentsPage({ onNavigate }: AppointmentsPageProps) {
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [pets, setPets] = useState<any[]>([]);
+  const [guardians, setGuardians] = useState<any[]>([]);
+  const [inactiveGuardianIds, setInactiveGuardianIds] = useState<string[]>([]);
   const [vets, setVets] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -79,17 +81,60 @@ export default function AppointmentsPage({ onNavigate }: AppointmentsPageProps) 
 
   const handleUnauthorized = useCallback(() => onNavigate('login'), [onNavigate]);
 
+  const readInactiveIdsFromStorage = (): string[] => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem('inactive_guardians') || '[]');
+      return Array.isArray(parsed) ? parsed.map(String) : [];
+    } catch {
+      return [];
+    }
+  };
+
   const loadData = async () => {
     setIsLoading(true);
     setError('');
     try {
-      const [appointmentsData, petsData, vetsData] = await Promise.all([
+      const localInactive = readInactiveIdsFromStorage();
+      setInactiveGuardianIds(localInactive);
+
+      const [appointmentsData, petsData, vetsData, guardiansData] = await Promise.all([
         apiGet('/appointments', handleUnauthorized).catch(() => []),
         apiGet('/pets', handleUnauthorized).catch(() => []),
         apiGet('/veterinarians', handleUnauthorized).catch(() => []),
+        apiGet('/guardians', handleUnauthorized).catch(() => []),
       ]);
+
+      const rawGuardians = asArray<any>(guardiansData, 'guardians', 'data');
+      setGuardians(rawGuardians);
+
+      const apiInactiveIds = rawGuardians
+        .filter(
+          (g) =>
+            g?.active === false ||
+            String(g?.status || '').trim().toUpperCase() === 'INACTIVE' ||
+            String(g?.status || '').trim().toUpperCase() === 'INATIVO',
+        )
+        .map((g) => String(g.id));
+
+      const mergedInactive = Array.from(new Set([...localInactive, ...apiInactiveIds]));
+      setInactiveGuardianIds(mergedInactive);
+
+      const guardianPetMap = new Map<string, string>();
+      rawGuardians.forEach((g) => {
+        const gid = String(g.id);
+        const embedded = Array.isArray(g.pets) ? g.pets : g.pet ? [g.pet] : [];
+        embedded.forEach((p: any) => {
+          if (p?.id) guardianPetMap.set(String(p.id), gid);
+        });
+      });
+
+      const rawPets = asArray<any>(petsData, 'pets', 'data').map((p) => ({
+        ...p,
+        guardianId: String(p.guardianId || p.guardian?.id || guardianPetMap.get(String(p.id)) || ''),
+      }));
+
       setAppointments(asArray<Appointment>(appointmentsData, 'appointments', 'data'));
-      setPets(asArray(petsData, 'pets', 'data'));
+      setPets(rawPets);
       setVets(asArray(vetsData, 'veterinarians', 'data'));
     } catch (e: any) {
       setError(e?.message || 'Erro ao carregar agenda.');
@@ -103,9 +148,32 @@ export default function AppointmentsPage({ onNavigate }: AppointmentsPageProps) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  const isPetFromInactiveGuardian = (petId: string): boolean => {
+    if (!petId) return false;
+    const pet = pets.find((x) => String(x.id) === String(petId));
+    const gid = String(pet?.guardianId || pet?.guardian?.id || '');
+    if (!gid) return false;
+    return inactiveGuardianIds.includes(gid);
+  };
+
+  const getGuardianNameOfPet = (petId: string): string => {
+    const pet = pets.find((x) => String(x.id) === String(petId));
+    const gid = String(pet?.guardianId || pet?.guardian?.id || '');
+    const g = guardians.find((x) => String(x.id) === gid);
+    return g?.name || 'Tutor';
+  };
+
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!fPetId || !fVetId || !fDate || !fTime) return;
+
+    if (isPetFromInactiveGuardian(fPetId)) {
+      alert(
+        `Não é possível agendar consulta para este pet porque o tutor (${getGuardianNameOfPet(fPetId)}) está inativo.`,
+      );
+      return;
+    }
+
     setIsLoading(true);
     try {
       await apiPost(
@@ -210,7 +278,10 @@ export default function AppointmentsPage({ onNavigate }: AppointmentsPageProps) 
             </div>
             <button
               type="button"
-              onClick={() => setIsCreateOpen(true)}
+              onClick={() => {
+                loadData();
+                setIsCreateOpen(true);
+              }}
               className="px-4 py-2.5 bg-[#0E5C47] hover:bg-[#0B4A39] text-white rounded-xl text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer"
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -297,11 +368,21 @@ export default function AppointmentsPage({ onNavigate }: AppointmentsPageProps) 
             <div className="space-y-4">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Pet *</label>
-                <select value={fPetId} onChange={(e) => setFPetId(e.target.value)} required className="w-full border border-gray-200 rounded-xl px-3.5 py-2 text-xs bg-white focus:outline-none focus:border-[#0E5C47]">
+                <select
+                  value={fPetId}
+                  onChange={(e) => setFPetId(e.target.value)}
+                  required
+                  className="w-full border border-gray-200 rounded-xl px-3.5 py-2 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
+                >
                   <option value="">Selecione o pet...</option>
-                  {pets.map((p) => (
-                    <option key={p.id} value={p.id}>{p.name}{p.species ? ` — ${p.species}` : ''}</option>
-                  ))}
+                  {pets
+                    .filter((p) => !isPetFromInactiveGuardian(String(p.id)))
+                    .map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.name}
+                        {p.species ? ` — ${p.species}` : ''}
+                      </option>
+                    ))}
                 </select>
               </div>
               <div>
@@ -343,7 +424,11 @@ export default function AppointmentsPage({ onNavigate }: AppointmentsPageProps) 
 
             <div className="flex gap-3 pt-3 border-t border-gray-100">
               <button type="button" onClick={() => setIsCreateOpen(false)} className="flex-1 py-2.5 border border-gray-200 rounded-xl text-xs font-bold text-gray-700 hover:bg-gray-50 cursor-pointer">Cancelar</button>
-              <button type="submit" disabled={isLoading} className="flex-1 py-2.5 bg-[#0E5C47] hover:bg-[#0B4A39] text-white rounded-xl text-xs font-bold transition-colors cursor-pointer">
+              <button
+                type="submit"
+                disabled={isLoading}
+                className="flex-1 py-2.5 bg-[#0E5C47] hover:bg-[#0B4A39] disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors cursor-pointer"
+              >
                 {isLoading ? 'Agendando...' : 'Agendar Consulta'}
               </button>
             </div>

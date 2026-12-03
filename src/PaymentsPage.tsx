@@ -9,7 +9,8 @@ interface Payment {
   description?: string;
   status?: string;
   createdAt?: string;
-  appointment?: { id?: string; scheduledAt?: string; pet?: { name?: string } };
+  appointmentId?: string;
+  appointment?: { id?: string; scheduledAt?: string; petId?: string; pet?: { name?: string } };
 }
 
 interface PaymentsPageProps {
@@ -21,14 +22,14 @@ const fmtMoney = (v?: number) =>
 
 const statusLabel = (status?: string) => {
   const s = (status || 'PENDING').toUpperCase();
-  if (s === 'PAID' || s === 'PAGO') return 'Pago';
+  if (s === 'PAID' || s === 'PAGO' || s === 'CONFIRMED' || s === 'CONFIRMADO') return 'Pago';
   if (s === 'CANCELED' || s === 'CANCELADO') return 'Cancelado';
   return 'Pendente';
 };
 
 const statusBadge = (status?: string) => {
   const s = (status || 'PENDING').toUpperCase();
-  if (s === 'PAID' || s === 'PAGO') return 'bg-green-100 text-green-700';
+  if (s === 'PAID' || s === 'PAGO' || s === 'CONFIRMED' || s === 'CONFIRMADO') return 'bg-green-100 text-green-700';
   if (s === 'CANCELED' || s === 'CANCELADO') return 'bg-red-100 text-red-600';
   return 'bg-amber-100 text-amber-700';
 };
@@ -36,6 +37,7 @@ const statusBadge = (status?: string) => {
 export default function PaymentsPage({ onNavigate }: PaymentsPageProps) {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [appointments, setAppointments] = useState<any[]>([]);
+  const [pets, setPets] = useState<any[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -53,8 +55,14 @@ export default function PaymentsPage({ onNavigate }: PaymentsPageProps) {
     setIsLoading(true);
     setError('');
     try {
-      const data = await apiGet('/payments', handleUnauthorized);
-      setPayments(asArray<Payment>(data, 'payments', 'data'));
+      const [paymentsData, appointmentsData, petsData] = await Promise.all([
+        apiGet('/payments', handleUnauthorized),
+        apiGet('/appointments', handleUnauthorized).catch(() => []),
+        apiGet('/pets', handleUnauthorized).catch(() => []),
+      ]);
+      setPayments(asArray<Payment>(paymentsData, 'payments', 'data'));
+      setAppointments(asArray(appointmentsData, 'appointments', 'data'));
+      setPets(asArray(petsData, 'pets', 'data'));
     } catch (e: any) {
       setError(e?.message || 'Erro ao carregar pagamentos.');
     } finally {
@@ -79,6 +87,16 @@ export default function PaymentsPage({ onNavigate }: PaymentsPageProps) {
   const totalPaid = payments
     .filter((p) => statusLabel(p.status) === 'Pago')
     .reduce((acc, p) => acc + (p.amount || 0), 0);
+
+  const resolvePetName = (p: Payment) => {
+    if (p.appointment?.pet?.name) return p.appointment.pet.name;
+    const apptId = p.appointment?.id || p.appointmentId;
+    const appt = appointments.find((a) => String(a.id) === String(apptId));
+    if (appt?.pet?.name) return appt.pet.name;
+    const petId = appt?.petId || p.appointment?.petId;
+    const pet = pets.find((x) => String(x.id) === String(petId));
+    return pet?.name || '—';
+  };
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -120,7 +138,7 @@ export default function PaymentsPage({ onNavigate }: PaymentsPageProps) {
 
   const filtered = payments.filter((p) => {
     const term = searchTerm.toLowerCase();
-    const petName = p.appointment?.pet?.name || '';
+    const petName = resolvePetName(p);
     return (
       petName.toLowerCase().includes(term) ||
       (p.description || '').toLowerCase().includes(term) ||
@@ -222,7 +240,7 @@ export default function PaymentsPage({ onNavigate }: PaymentsPageProps) {
                       const canceled = statusLabel(p.status) === 'Cancelado';
                       return (
                         <tr key={p.id} className="hover:bg-gray-50/60 transition-colors">
-                          <td className="py-4 px-6 font-bold text-gray-800">{p.appointment?.pet?.name || '—'}</td>
+                          <td className="py-4 px-6 font-bold text-gray-800">{resolvePetName(p)}</td>
                           <td className="py-4 px-6">{p.description || '—'}</td>
                           <td className="py-4 px-6 font-bold text-[#0E5C47]">{fmtMoney(p.amount)}</td>
                           <td className="py-4 px-6">
