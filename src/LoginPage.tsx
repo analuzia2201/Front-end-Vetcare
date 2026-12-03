@@ -1,10 +1,12 @@
 ﻿import { useState } from 'react';
+import { API_BASE_URL } from './api';
 
 interface LoginPageProps {
   onNavigateToList: () => void;
+  onNavigate: (page: string) => void;
 }
 
-export default function LoginPage({ onNavigateToList }: LoginPageProps) {
+export default function LoginPage({ onNavigateToList, onNavigate}: LoginPageProps) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
@@ -15,17 +17,15 @@ export default function LoginPage({ onNavigateToList }: LoginPageProps) {
     setIsLoading(true);
     setErrorMessage('');
 
-    const baseUrl = import.meta.env.VITE_API_URL || 'https://vetcare-zcak.onrender.com';
-
     try {
-      let response = await fetch(`${baseUrl}/auth/login`, {
+      let response = await fetch(`${API_BASE_URL}/auth/login`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
       if (!response.ok) {
-        response = await fetch(`${baseUrl}/api/auth/login`, {
+        response = await fetch(`${API_BASE_URL}/api/auth/login`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email: email.trim(), password }),
@@ -178,6 +178,16 @@ export default function LoginPage({ onNavigateToList }: LoginPageProps) {
                 className="w-full pl-10 pr-4 py-2.5 bg-white border border-gray-200 rounded-xl text-xs text-gray-800 focus:outline-none focus:border-[#135A46] focus:ring-1 focus:ring-[#135A46]"
               />
             </div>
+          </div>
+
+          <div className="text-right mt-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('recover-password')}
+              className="text-xs text-[#0E5C47] hover:underline bg-transparent border-none cursor-pointer font-semibold"
+            >
+              Esqueceu sua senha?
+            </button>
           </div>
 
           <button

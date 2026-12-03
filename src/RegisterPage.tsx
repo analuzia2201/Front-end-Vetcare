@@ -1,5 +1,6 @@
 ﻿import { useState } from 'react';
 import Sidebar from './Sidebar';
+import { API_BASE_URL } from './api';
 import './index.css';
 
 interface PetInput {
@@ -7,6 +8,7 @@ interface PetInput {
   species: string;
   breed: string;
   sex: string;
+  birthDate: string;
 }
 
 interface RegisterPageProps {
@@ -20,13 +22,13 @@ export default function RegisterPage({ onNavigate }: RegisterPageProps) {
   const [email, setEmail] = useState('');
 
   const [pets, setPets] = useState<PetInput[]>([
-    { name: '', species: '', breed: '', sex: 'Fêmea' }
+    { name: '', species: '', breed: '', sex: 'Fêmea', birthDate: '' }
   ]);
 
   const [isLoading, setIsLoading] = useState(false);
 
   const handleAddPet = () => {
-    setPets([...pets, { name: '', species: '', breed: '', sex: 'Fêmea' }]);
+    setPets([...pets, { name: '', species: '', breed: '', sex: 'Fêmea', birthDate: '' }]);
   };
 
   const handleRemovePet = (index: number) => {
@@ -45,7 +47,6 @@ export default function RegisterPage({ onNavigate }: RegisterPageProps) {
     e.preventDefault();
     setIsLoading(true);
 
-    const baseUrl = import.meta.env.VITE_API_URL || 'https://vetcare-zcak.onrender.com';
     const token = localStorage.getItem('token');
     const headers = {
       'Content-Type': 'application/json',
@@ -54,38 +55,61 @@ export default function RegisterPage({ onNavigate }: RegisterPageProps) {
 
     try {
       // 1. Criar o Tutor (Guardian) no NestJS
-      const guardianResponse = await fetch(`${baseUrl}/guardians`, {
+      const guardianResponse = await fetch(`${API_BASE_URL}/guardians`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
           name: tutorName,
-          cpf,
-          phone,
+          cpf: cpf.replace(/\D/g, ''),
+          phone: phone.replace(/\D/g, ''),
           email,
         }),
       });
 
       if (!guardianResponse.ok) {
-        throw new Error('Falha ao cadastrar o tutor.');
+        let detail = '';
+        try {
+          const errData = await guardianResponse.json();
+          const msg = Array.isArray(errData?.message) ? errData.message.join(', ') : errData?.message;
+          if (msg) detail = `: ${msg}`;
+        } catch {
+          /* resposta sem JSON */
+        }
+        throw new Error(
+          guardianResponse.status === 401 || guardianResponse.status === 403
+            ? `Sessão expirada ou sem permissão. Faça login novamente.${detail}`
+            : `Falha ao cadastrar o tutor${detail}.`
+        );
       }
 
       const guardianData = await guardianResponse.json();
       const guardianId = guardianData.id;
 
-      // 2. Criar os Pets vinculados ao ID do Tutor
+      // 2. Criar os Pets vinculados ao ID do Tutor (o vínculo vai na URL: /guardians/{guardianId}/pets)
       for (const pet of pets) {
         if (pet.name.trim()) {
-          await fetch(`${baseUrl}/pets`, {
+          const petResponse = await fetch(`${API_BASE_URL}/guardians/${guardianId}/pets`, {
             method: 'POST',
             headers,
             body: JSON.stringify({
               name: pet.name,
               species: pet.species,
               breed: pet.breed,
-              sex: pet.sex,
-              guardianId: guardianId,
+              sex: pet.sex === 'Fêmea' ? 'FEMALE' : 'MALE',
+              birthDate: pet.birthDate,
             }),
           });
+
+          if (!petResponse.ok) {
+            let detail = '';
+            try {
+              const errData = await petResponse.json();
+              detail = typeof errData?.message === 'string' ? ` (${errData.message})` : '';
+            } catch {
+              /* resposta sem JSON */
+            }
+            throw new Error(`Falha ao cadastrar o pet "${pet.name}"${detail}.`);
+          }
         }
       }
 
@@ -175,12 +199,13 @@ export default function RegisterPage({ onNavigate }: RegisterPageProps) {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">E-mail</label>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">E-mail *</label>
                 <input 
                   type="email" 
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="email@exemplo.com"
+                  required
                   className="w-full border border-gray-200 rounded-xl px-3.5 py-2.5 text-xs focus:outline-none focus:border-[#0E5C47]"
                 />
               </div>
@@ -243,6 +268,16 @@ export default function RegisterPage({ onNavigate }: RegisterPageProps) {
                   </div>
 
                   <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block text-[0.7rem] font-semibold text-gray-600 mb-1">Data de nascimento *</label>
+                      <input
+                         type="date"
+                         value={pet.birthDate}
+                         onChange={(e) => handlePetChange(idx, 'birthDate', e.target.value)}
+                         required
+                         className="w-full border border-gray-200 rounded-xl px-3 py-2 text-xs bg-white focus:outline-none focus:border-[#0E5C47]"
+                      />
+                    </div>
                     <div>
                       <label className="block text-[0.7rem] font-semibold text-gray-600 mb-1">Raça</label>
                       <input

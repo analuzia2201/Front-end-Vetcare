@@ -3,7 +3,14 @@ import LoginPage from './LoginPage';
 import PatientsListPage from './PatientsListPage';
 import RegisterPage from './RegisterPage';
 import UserRegisterPage from './UserRegisterPage';
+import RecuperarSenha from './RecoverPasswordPage';
 import UnderConstruction from './UnderConstruction';
+import AppointmentsPage from './AppointmentsPage';
+import MedicalRecordsPage from './MedicalRecordsPage';
+import PrescriptionsPage from './PrescriptionsPage';
+import VaccinationsPage from './VaccinationsPage';
+import PaymentsPage from './PaymentsPage';
+import VeterinariansPage from './VeterinariansPage';
 
 export default function App() {
   const [currentPage, setCurrentPage] = useState<string>('login');
@@ -26,9 +33,17 @@ export default function App() {
     setCurrentPage(page);
   };
 
-  // Páginas funcionais do sistema
+  // Páginas do sistema
   if (currentPage === 'login') {
-    return <LoginPage onNavigateToList={() => setCurrentPage('lista')} />;
+    return (
+      <LoginPage 
+        onNavigateToList={() => setCurrentPage('lista')} 
+        onNavigate={handleNavigate}
+      />
+    );
+  }
+  if (currentPage === 'recover-password') {
+    return <RecuperarSenha />;
   }
   if (currentPage === 'lista') {
     return <PatientsListPage onNavigate={handleNavigate} />;
@@ -39,7 +54,25 @@ export default function App() {
   if (currentPage === 'cadastrarUsuario') {
     return <UserRegisterPage onNavigate={handleNavigate} />;
   }
+  if (currentPage === 'agenda') {
+    return <AppointmentsPage onNavigate={handleNavigate} />;
+  }
+  if (currentPage === 'prontuarios') {
+    return <MedicalRecordsPage onNavigate={handleNavigate} />;
+  }
+  if (currentPage === 'receitas') {
+    return <PrescriptionsPage onNavigate={handleNavigate} />;
+  }
+  if (currentPage === 'exames') {
+    return <VaccinationsPage onNavigate={handleNavigate} />;
+  }
+  if (currentPage === 'financeiro') {
+    return <PaymentsPage onNavigate={handleNavigate} />;
+  }
+  if (currentPage === 'veterinarios') {
+    return <VeterinariansPage onNavigate={handleNavigate} />;
+  }
 
-  // Para qualquer outra página do menu que ainda esteja em desenvolvimento
+  // Para qualquer outra página pendente do menu lateral
   return <UnderConstruction pageName={currentPage} onNavigate={handleNavigate} />;
 }

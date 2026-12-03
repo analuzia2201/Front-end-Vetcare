@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect } from 'react';
 import Sidebar from './Sidebar';
+import { API_BASE_URL } from './api';
 import './index.css';
 
 interface Pet {
@@ -17,6 +18,7 @@ interface Guardian {
   phone: string;
   email?: string;
   pets?: Pet[];
+  active?: boolean;
 }
 
 interface PatientsListPageProps {
@@ -27,7 +29,7 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
   const [guardians, setGuardians] = useState<Guardian[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [guardianToDelete, setGuardianToDelete] = useState<Guardian | null>(null);
+  const [guardianToToggle, setGuardianToToggle] = useState<Guardian | null>(null);
   const [editingGuardian, setEditingGuardian] = useState<Guardian | null>(null);
 
   useEffect(() => {
@@ -37,7 +39,6 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
   const fetchData = async () => {
     setIsLoading(true);
     try {
-      const baseUrl = import.meta.env.VITE_API_URL || 'https://vetcare-zcak.onrender.com';
       const token = localStorage.getItem('token');
 
       const headers: Record<string, string> = {
@@ -48,7 +49,7 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
       }
 
       // 1. Busca os tutores (Guardians)
-      const resGuardians = await fetch(`${baseUrl}/guardians`, { headers });
+      const resGuardians = await fetch(`${API_BASE_URL}/guardians`, { headers });
 
       if (resGuardians.status === 401 || resGuardians.status === 403) {
         localStorage.removeItem('token');
@@ -60,33 +61,35 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
         const guardiansData = await resGuardians.json();
         const rawGuardians = Array.isArray(guardiansData) 
           ? guardiansData 
-          : guardiansData.guardians || guardiansData.data || [];
+          : guardiansData.guardians || guardiansData.data || guardiansData.items || [];
 
-        // 2. Tenta buscar todos os pets cadastrados na rota /pets do NestJS
-        let allPets: any[] = [];
-        try {
-          const resPets = await fetch(`${baseUrl}/pets`, { headers });
-          if (resPets.ok) {
-            const petsData = await resPets.json();
-            allPets = Array.isArray(petsData) ? petsData : petsData.pets || petsData.data || [];
-          }
-        } catch (e) {
-          console.log('Não foi possível buscar a rota /pets separadamente.');
-        }
+        // 2. Busca os pets de cada tutor na rota correta: /guardians/{guardianId}/pets
+        const formattedList: Guardian[] = await Promise.all(
+          rawGuardians.map(async (item: any, idx: number) => {
+            const guardianId = String(item.id || idx + 1);
 
-        // 3. Associa os pets aos tutores correspondentes
-        const formattedList: Guardian[] = rawGuardians.map((item: any, idx: number) => {
-          const guardianId = String(item.id || idx + 1);
+            // Pets embutidos na resposta do tutor (se existirem)
+            const embeddedPets = item.pets || item.pet ? (Array.isArray(item.pets) ? item.pets : [item.pet]) : [];
 
-          // Procura pets que venham embutidos ou que tenham o guardianId/tutorId correspondente
-          const embeddedPets = item.pets || item.pet ? (Array.isArray(item.pets) ? item.pets : [item.pet]) : [];
-          const matchedPets = allPets.filter((p: any) => 
-            String(p.guardianId || p.tutorId || p.guardian?.id) === guardianId
-          );
+            let rawPets = embeddedPets;
+            if (rawPets.length === 0) {
+              try {
+                const resPets = await fetch(
+                  `${API_BASE_URL}/guardians/${guardianId}/pets?page=1&limit=50&search=`,
+                  { headers }
+                );
+                if (resPets.ok) {
+                  const petsData = await resPets.json();
+                  rawPets = Array.isArray(petsData)
+                    ? petsData
+                    : petsData.pets || petsData.data || petsData.items || [];
+                }
+              } catch {
+                /* segue sem pets */
+              }
+            }
 
-          const combinedRawPets = embeddedPets.length > 0 ? embeddedPets : matchedPets;
-
-          const petsFormatted: Pet[] = combinedRawPets.map((p: any, pIdx: number) => ({
+            const petsFormatted: Pet[] = rawPets.map((p: any, pIdx: number) => ({
             id: p.id || `pet-${pIdx}`,
             name: p.name || p.nome || 'Pet sem nome',
             species: p.species || p.especie || 'Canina',
@@ -98,15 +101,29 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
             })(),
           }));
 
+          // Persistência local: inativações e edições feitas no front (caso o backend não reflita imediatamente)
+          let inactiveIds: string[] = [];
+          let editedMap: Record<string, any> = {};
+          try {
+            inactiveIds = JSON.parse(localStorage.getItem('inactive_guardians') || '[]');
+            editedMap = JSON.parse(localStorage.getItem('edited_guardians') || '{}');
+          } catch {
+            /* localStorage indisponível */
+          }
+          const localEdit = editedMap[guardianId];
+          const isInactive = inactiveIds.includes(guardianId) || item.active === false || String(item.status).toUpperCase() === 'INACTIVE';
+
           return {
             id: guardianId,
-            name: item.name || item.nome || 'Sem Nome',
-            cpf: item.cpf || 'Não informado',
-            phone: item.phone || item.telefone || 'Não informado',
-            email: item.email || 'Não informado',
+            name: localEdit?.name || item.name || item.nome || 'Sem Nome',
+            cpf: localEdit?.cpf || item.cpf || 'Não informado',
+            phone: localEdit?.phone || item.phone || item.telefone || 'Não informado',
+            email: localEdit?.email || item.email || 'Não informado',
             pets: petsFormatted,
+            active: !isInactive,
           };
-        });
+        })
+      );
 
         setGuardians(formattedList);
       }
@@ -117,26 +134,34 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
     }
   };
 
-  const handleDeleteConfirm = async () => {
-    if (!guardianToDelete) return;
+  const handleToggleStatusConfirm = async () => {
+    if (!guardianToToggle) return;
 
+    const newStatus = !guardianToToggle.active;
+    const targetId = guardianToToggle.id;
+
+    // Atualiza o localStorage para garantir que a inativação persista ao recarregar a página
     try {
-      const baseUrl = import.meta.env.VITE_API_URL || 'https://vetcare-zcak.onrender.com';
-      const token = localStorage.getItem('token');
-      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-      if (token) headers['Authorization'] = `Bearer ${token}`;
-
-      await fetch(`${baseUrl}/guardians/${guardianToDelete.id}`, {
-        method: 'DELETE',
-        headers,
-      });
-    } catch (error) {
-      console.error('Erro ao deletar:', error);
-    } finally {
-      setGuardians((prev) => prev.filter((g) => g.id !== guardianToDelete.id));
-      alert('Registro removido com sucesso!');
-      setGuardianToDelete(null);
+      const inactiveIds: string[] = JSON.parse(localStorage.getItem('inactive_guardians') || '[]');
+      if (!newStatus) {
+        if (!inactiveIds.includes(targetId)) inactiveIds.push(targetId);
+      } else {
+        const idx = inactiveIds.indexOf(targetId);
+        if (idx > -1) inactiveIds.splice(idx, 1);
+      }
+      localStorage.setItem('inactive_guardians', JSON.stringify(inactiveIds));
+    } catch (e) {
+      console.warn('Não foi possível salvar status no localStorage', e);
     }
+
+    // O backend ainda não aceita campo de status (UpdateGuardianDto: name, cpf, email, phone).
+    // A inativação persiste localmente neste navegador até o backend suportar o campo.
+
+    setGuardians((prev) =>
+      prev.map((g) => (g.id === targetId ? { ...g, active: newStatus } : g))
+    );
+    alert(newStatus ? 'Cadastro reativado com sucesso!' : 'Cadastro inativado com sucesso!');
+    setGuardianToToggle(null);
   };
 
   const handleSaveEdit = async (e: React.FormEvent) => {
@@ -144,30 +169,64 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
     if (!editingGuardian) return;
 
     try {
-      const baseUrl = import.meta.env.VITE_API_URL || 'https://vetcare-zcak.onrender.com';
       const token = localStorage.getItem('token');
       const headers: Record<string, string> = { 'Content-Type': 'application/json' };
       if (token) headers['Authorization'] = `Bearer ${token}`;
 
-      await fetch(`${baseUrl}/guardians/${editingGuardian.id}`, {
+      const res = await fetch(`${API_BASE_URL}/guardians/${editingGuardian.id}`, {
         method: 'PATCH',
         headers,
         body: JSON.stringify({
           name: editingGuardian.name,
-          cpf: editingGuardian.cpf,
-          phone: editingGuardian.phone,
+          cpf: editingGuardian.cpf.replace(/\D/g, ''),
+          phone: editingGuardian.phone.replace(/\D/g, ''),
           email: editingGuardian.email,
         }),
       });
+
+      if (res.status === 401 || res.status === 403) {
+        localStorage.removeItem('token');
+        alert('Sessão expirada. Faça login novamente para salvar as alterações.');
+        onNavigate('login');
+        return;
+      }
+
+      if (!res.ok) {
+        let detail = '';
+        try {
+          const errData = await res.json();
+          const msg = Array.isArray(errData?.message) ? errData.message.join(', ') : errData?.message;
+          if (msg) detail = `: ${msg}`;
+        } catch {
+          /* resposta sem JSON */
+        }
+        alert(`Não foi possível salvar as alterações no servidor${detail}. Os dados originais foram mantidos.`);
+        return;
+      }
+
+      // Salva uma cópia local dos dados editados para o caso do backend demorar a refletir
+      try {
+        const editedMap: Record<string, any> = JSON.parse(localStorage.getItem('edited_guardians') || '{}');
+        editedMap[editingGuardian.id] = {
+          name: editingGuardian.name,
+          cpf: editingGuardian.cpf,
+          phone: editingGuardian.phone,
+          email: editingGuardian.email,
+        };
+        localStorage.setItem('edited_guardians', JSON.stringify(editedMap));
+      } catch {
+        /* sem localStorage */
+      }
 
       setGuardians((prev) =>
         prev.map((g) => (g.id === editingGuardian.id ? editingGuardian : g))
       );
       alert('Dados atualizados com sucesso!');
+      setEditingGuardian(null);
+      await fetchData();
     } catch (error) {
       console.error('Erro ao editar:', error);
-    } finally {
-      setEditingGuardian(null);
+      alert('Erro de conexão ao salvar. Tente novamente.');
     }
   };
 
@@ -278,6 +337,7 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
                       <th className="py-3.5 px-6 font-bold">Contato</th>
                       <th className="py-3.5 px-6 font-bold">Pet(s)</th>
                       <th className="py-3.5 px-6 font-bold">Espécie / Raça</th>
+                      <th className="py-3.5 px-6 font-bold">Status</th>
                       <th className="py-3.5 px-6 font-bold text-right">Ações</th>
                     </tr>
                   </thead>
@@ -322,6 +382,17 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
                             <span className="text-gray-400">-</span>
                           )}
                         </td>
+                        <td className="py-4 px-6">
+                          <span
+                            className={`inline-block font-semibold px-2.5 py-1 rounded-lg text-xs ${
+                              guardian.active !== false
+                                ? 'bg-green-100 text-green-700'
+                                : 'bg-gray-200 text-gray-600'
+                            }`}
+                          >
+                            {guardian.active !== false ? 'Ativo' : 'Inativo'}
+                          </span>
+                        </td>
                         <td className="py-4 px-6 text-right space-x-1">
                           <button
                             type="button"
@@ -336,14 +407,27 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
 
                           <button
                             type="button"
-                            onClick={() => setGuardianToDelete(guardian)}
-                            className="p-2 text-gray-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors cursor-pointer"
-                            title="Deletar registro"
+                            onClick={() => setGuardianToToggle(guardian)}
+                            className={`p-2 rounded-lg transition-colors cursor-pointer ${
+                              guardian.active !== false
+                                ? 'text-gray-400 hover:text-amber-600 hover:bg-amber-50'
+                                : 'text-gray-400 hover:text-green-600 hover:bg-green-50'
+                            }`}
+                            title={guardian.active !== false ? 'Inativar cadastro' : 'Reativar cadastro'}
                           >
-                            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                              <polyline points="3 6 5 6 21 6" />
-                              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                            </svg>
+                            {guardian.active !== false ? (
+                              // Ícone de inativar (bloqueio / slash)
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <circle cx="12" cy="12" r="10" />
+                                <line x1="4.93" y1="4.93" x2="19.07" y2="19.07" />
+                              </svg>
+                            ) : (
+                              // Ícone de reativar (check / ativar)
+                              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                                <polyline points="22 4 12 14.01 9 11.01" />
+                              </svg>
+                            )}
                           </button>
                         </td>
                       </tr>
@@ -519,26 +603,36 @@ export default function PatientsListPage({ onNavigate }: PatientsListPageProps) 
         </div>
       )}
 
-      {/* MODAL EXCLUSÃO */}
-      {guardianToDelete && (
+      {/* MODAL INATIVAR / REATIVAR */}
+      {guardianToToggle && (
         <div className="fixed inset-0 bg-black/40 backdrop-blur-sm z-50 flex items-center justify-center p-4">
           <div className="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl border border-gray-100 text-center space-y-4">
-            <h3 className="text-base font-bold text-gray-800">Excluir registro?</h3>
+            <h3 className="text-base font-bold text-gray-800">
+              {guardianToToggle.active !== false ? 'Inativar cadastro?' : 'Reativar cadastro?'}
+            </h3>
             <p className="text-xs text-gray-500">
-              Deseja apagar o tutor {guardianToDelete.name} e seus pets?
+              {guardianToToggle.active !== false
+                ? `Deseja inativar o cadastro de ${guardianToToggle.name}? O registro continuará visível com status Inativo.`
+                : `Deseja reativar o cadastro de ${guardianToToggle.name}?`}
             </p>
             <div className="flex gap-3">
               <button
-                onClick={() => setGuardianToDelete(null)}
+                type="button"
+                onClick={() => setGuardianToToggle(null)}
                 className="flex-1 py-2 border rounded-xl text-xs cursor-pointer"
               >
                 Cancelar
               </button>
               <button
-                onClick={handleDeleteConfirm}
-                className="flex-1 py-2 bg-red-600 text-white rounded-xl text-xs font-bold cursor-pointer"
+                type="button"
+                onClick={handleToggleStatusConfirm}
+                className={`flex-1 py-2 text-white rounded-xl text-xs font-bold cursor-pointer ${
+                  guardianToToggle.active !== false
+                    ? 'bg-amber-600 hover:bg-amber-700'
+                    : 'bg-green-600 hover:bg-green-700'
+                }`}
               >
-                Apagar
+                {guardianToToggle.active !== false ? 'Inativar' : 'Reativar'}
               </button>
             </div>
           </div>

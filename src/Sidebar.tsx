@@ -1,6 +1,4 @@
-﻿import React from 'react';
-
-export type PageKey =
+﻿export type PageKey =
   | 'dashboard'
   | 'agenda'
   | 'lista'
@@ -14,6 +12,7 @@ export type PageKey =
   | 'cirurgias'
   | 'financeiro'
   | 'estoque'
+  | 'veterinarios'
   | 'cadastrarUsuario'
   | 'login';
 
@@ -61,10 +60,6 @@ export default function Sidebar({ activePage, onNavigate }: SidebarProps) {
               Principal
             </div>
             <div className="space-y-0.5">
-              <button type="button" onClick={() => onNavigate('dashboard')} className={navClass('dashboard')}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/></svg>
-                Visão Geral
-              </button>
               <button type="button" onClick={() => onNavigate('agenda')} className={navClass('agenda')}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/><line x1="12" y1="14" x2="12" y2="18"/><line x1="10" y1="16" x2="14" y2="16"/></svg>
                 Marcar Consulta
@@ -90,39 +85,14 @@ export default function Sidebar({ activePage, onNavigate }: SidebarProps) {
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/><path d="m9 14 2 2 4-4"/></svg>
                 Prescrições e Receituário
               </button>
-              <button type="button" onClick={() => onNavigate('evolucao')} className={navClass('evolucao')}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
-                Histórico de Evolução
-              </button>
               <button type="button" onClick={() => onNavigate('exames')} className={navClass('exames')}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/><path d="M8 15h8M8 11h8"/></svg>
                 Resultados de Exames
               </button>
-              <button type="button" onClick={() => onNavigate('guia')} className={navClass('guia')}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
-                Guia Médica
-              </button>
             </div>
           </div>
 
-          {/* GRUPO 3: INTERNAÇÃO E CIRURGIAS */}
-          <div>
-            <div className="text-[0.62rem] font-bold text-gray-400 tracking-wider uppercase px-3 mb-1.5">
-              Internação & Cirurgias
-            </div>
-            <div className="space-y-0.5">
-              <button type="button" onClick={() => onNavigate('internacao')} className={navClass('internacao')}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M2 4v16M2 8h18a2 2 0 0 1 2 2v10M2 17h20M6 8v9"/></svg>
-                Mapa de Internação
-              </button>
-              <button type="button" onClick={() => onNavigate('cirurgias')} className={navClass('cirurgias')}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m18 15-6-6-6 6M12 9v12M5 3h14"/></svg>
-                Bloco Cirúrgico
-              </button>
-            </div>
-          </div>
-
-          {/* GRUPO 4: GESTÃO & ADMINISTRAÇÃO */}
+          {/* GRUPO 3: GESTÃO & ADMINISTRAÇÃO */}
           <div>
             <div className="text-[0.62rem] font-bold text-gray-400 tracking-wider uppercase px-3 mb-1.5">
               Gestão & Operação
@@ -131,10 +101,6 @@ export default function Sidebar({ activePage, onNavigate }: SidebarProps) {
               <button type="button" onClick={() => onNavigate('financeiro')} className={navClass('financeiro')}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>
                 Financeiro
-              </button>
-              <button type="button" onClick={() => onNavigate('estoque')} className={navClass('estoque')}>
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="m7.5 4.27 9 5.15M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5M12 12v10"/></svg>
-                Estoque de Produtos
               </button>
               <button type="button" onClick={() => onNavigate('cadastrarUsuario')} className={navClass('cadastrarUsuario')}>
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
